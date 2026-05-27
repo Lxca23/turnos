@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Pantalla Oficial de Turnos - Cloud Realtime</title>
+    <style>
+        * { box-sizing: border-box; }
+        body, html { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; font-family: 'Arial', sans-serif; background: #020617; }
+        .layout { display: block; width: 100%; height: 100%; position: relative; }
+        .video-container { width: 75%; height: 100%; background: #000; position: absolute; left: 0; top: 0; }
+        video { width: 100%; height: 100%; object-fit: cover; transition: volume 0.3s ease; }
+        .sidebar { width: 25%; height: 100%; background: #0f172a; color: white; position: absolute; right: 0; top: 0; display: block; padding: 20px; border-left: 6px solid #0284c7; box-shadow: -10px 0 30px rgba(0,0,0,0.7); }
+        .box { background: #1e293b; padding: 25px 15px; border-radius: 12px; border: 2px solid #334155; text-align: center; margin-bottom: 30px; position: relative; top: 8%; }
+        .ventanilla-box { border-color: #0284c7; background: linear-gradient(180deg, #1e293b 0%, #0f172a 100%); top: 12%; }
+        .label { font-size: 2.2vw; font-weight: bold; color: #94a3b8; text-transform: uppercase; letter-spacing: 2px; margin-bottom: 15px; }
+        .value { font-size: 5.5vw; font-weight: bold; color: #ffffff; text-shadow: 0 4px 10px rgba(0,0,0,0.5); }
+        .ventanilla-box .value { color: #38bdf8; }
+        .welcome-msg { font-size: 1.2vw; color: #64748b; text-align: center; position: absolute; bottom: 40px; left: 20px; right: 20px; }
+        .upload-zone-secret { position: absolute; bottom: 0; right: 0; width: 60px; height: 60px; opacity: 0; cursor: pointer; z-index: 9999; }
+        .upload-zone-secret input { width: 100%; height: 100%; cursor: pointer; }
+        .parpadear { animation: blinkEffect 0.4s ease-in-out 6; }
+        @keyframes blinkEffect { 0%, 100% { opacity: 1; background-color: #1e293b; } 50% { opacity: 0.2; background-color: #0284c7; } }
+    </style>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-database-compat.js"></script>
+</head>
+<body>
+
+<div class="layout">
+    <div class="video-container">
+        <video id="promoVideo" autoplay loop></video>
+    </div>
+
+    <div class="sidebar">
+        <div id="turnoCard" class="box">
+            <div class="label">Turno</div>
+            <div id="displayTurno" class="value">---</div>
+        </div>
+        <div id="ventanillaCard" class="box ventanilla-box">
+            <div class="label">Ventanilla</div>
+            <div id="displayVentanilla" class="value">-</div>
+        </div>
+        <div class="welcome-msg">
+            📢 Favor de estar atento a la pantalla al escuchar el timbre electrónico.
+        </div>
+        <div class="upload-zone-secret">
+            <input type="file" id="localVideoPicker" accept="video/mp4, video/webm" onchange="cargarVideoInmune()">
+        </div>
+    </div>
+</div>
+
+<script>
+    // 🔗 TUS CREDENCIALES REALES INYECTADAS
+    const firebaseConfig = {
+        apiKey: "AIzaSyDM4fTEpvUFh2VlNJzd0_SG554gFY4LB0Q",
+        authDomain: "misturnos-ffcde.firebaseapp.com",
+        databaseURL: "https://misturnos-ffcde-default-rtdb.firebaseio.com",
+        projectId: "misturnos-ffcde",
+        storageBucket: "misturnos-ffcde.firebasestorage.app",
+        messagingSenderId: "983038268705",
+        appId: "1:983038268705:web:0cb975a3cf1a24f5be9a60"
+    };
+    
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.database();
+
+    const videoElement = document.getElementById('promoVideo');
+    const displayTurno = document.getElementById('displayTurno');
+    const displayVentanilla = document.getElementById('displayVentanilla');
+    const turnoCard = document.getElementById('turnoCard');
+    const ventanillaCard = document.getElementById('ventanillaCard');
+    
+    const VOLUMEN_NORMAL_VIDEO = 0.8; 
+
+    function cargarVideoInmune() {
+        const picker = document.getElementById('localVideoPicker');
+        const file = picker.files[0];
+        if (file) {
+            videoElement.src = URL.createObjectURL(file);
+            videoElement.volume = VOLUMEN_NORMAL_VIDEO; 
+            videoElement.play().catch(err => console.log("Interacción requerida"));
+        }
+    }
+
+    db.ref('llamado_actual').on('value', (snapshot) => {
+        const datos = snapshot.val();
+        if (datos && datos.turno) {
+            displayTurno.innerText = datos.turno;
+            displayVentanilla.innerText = datos.ventanilla;
+            videoElement.volume = 0.1;
+
+            reproducirAlertaSonora(datos.turno, datos.ventanilla);
+
+            turnoCard.classList.remove('parpadear');
+            ventanillaCard.classList.remove('parpadear');
+            void turnoCard.offsetWidth; 
+            turnoCard.classList.add('parpadear');
+            ventanillaCard.classList.add('parpadear');
+        }
+    });
+
+    function reproducirAlertaSonora(turno, ventanilla) {
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        
+        let osc1 = audioCtx.createOscillator();
+        let gain1 = audioCtx.createGain();
+        osc1.type = 'sine';
+        osc1.frequency.setValueAtTime(587.33, audioCtx.currentTime);
+        gain1.gain.setValueAtTime(0.4, audioCtx.currentTime); 
+        gain1.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.4);
+        osc1.connect(gain1); gain1.connect(audioCtx.destination);
+        osc1.start(); osc1.stop(audioCtx.currentTime + 0.4);
+
+        setTimeout(() => {
+            let osc2 = audioCtx.createOscillator();
+            let gain2 = audioCtx.createGain();
+            osc2.type = 'sine';
+            osc2.frequency.setValueAtTime(440.00, audioCtx.currentTime);
+            gain2.gain.setValueAtTime(0.4, audioCtx.currentTime); 
+            gain2.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.5);
+            osc2.connect(gain2); gain2.connect(audioCtx.destination);
+            osc2.start(); osc2.stop(audioCtx.currentTime + 0.5);
+        }, 180);
+
+        setTimeout(() => {
+            const turnoDeletreado = turno.split('').join(' ');
+            const frase = `Turno, ${turnoDeletreado}. Pasar a ventanilla, ${ventanilla}`;
+            const emisorVoz = new SpeechSynthesisUtterance(frase);
+            
+            emisorVoz.lang = 'es-MX';
+            emisorVoz.rate = 0.85;
+            emisorVoz.volume = 1.0; 
+
+            emisorVoz.onend = function() { videoElement.volume = VOLUMEN_NORMAL_VIDEO; };
+            window.speechSynthesis.speak(emisorVoz);
+        }, 750);
+    }
+</script>
+</body>
+</html>
